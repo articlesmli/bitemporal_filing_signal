@@ -1,0 +1,24 @@
+edgar:
+  ciks:
+    - "0000320193"
+    - "0000789019"
+  forms: ["10-K", "10-Q", "8-K"]
+  raw_dir: "data/raw/edgar"
+  processed_dir: "data/processed/edgar"
+  min_interval_s: 0.2
+
+splits:
+  train_end_utc: "2024-12-31T23:59:59Z"
+  val_end_utc: "2025-12-31T23:59:59Z"
+  embargo_hours: 24.0
+
+model:
+  mlflow_experiment_name: "bitemporal_filing_signal_exp"
+  registered_model_name: "filing_signal_model"
+  tfidf_max_features: 5000
+  c_regularization: 1.0
+  abstain_margin: 0.10
+
+gates:
+  min_test_f1: 0.75
+  max_test_ece: 0.12
