@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import pandas as pd
 
 
@@ -38,7 +39,12 @@ def evaluate_cutoff_lag_physics(
         censored = int((visible_lagged & (horizon_limit > cutoff) & ev.isna()).sum())
         observable = int((visible_lagged & (horizon_limit <= cutoff)).sum())
     else:
-        censored = int((visible_lagged & ((avail_lagged + pd.Timedelta(days=horizon_days)) > cutoff)).sum())
+        censored = int(
+            (
+                visible_lagged
+                & ((avail_lagged + pd.Timedelta(days=horizon_days)) > cutoff)
+            ).sum()
+        )
         observable = int(visible_lagged.sum()) - censored
 
     return CutoffAuditResult(

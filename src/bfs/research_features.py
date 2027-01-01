@@ -13,7 +13,7 @@ class PersistenceAmendmentBaseline:
         self.form_rates: dict[str, float] = {}
         self.cik_form_rates: dict[tuple[str, str], float] = {}
 
-    def fit(self, df: pd.DataFrame, y: np.ndarray) -> "PersistenceAmendmentBaseline":
+    def fit(self, df: pd.DataFrame, y: np.ndarray) -> PersistenceAmendmentBaseline:
         y_arr = np.asarray(y, dtype=float)
         self.global_rate = float(np.mean(y_arr)) if len(y_arr) else 0.0
 
@@ -22,14 +22,20 @@ class PersistenceAmendmentBaseline:
 
         form_stats = tmp.groupby("form")["y"].agg(["sum", "count"])
         self.form_rates = {
-            str(k): float((r["sum"] + self.smoothing * self.global_rate) / (r["count"] + self.smoothing))
+            str(k): float(
+                (r["sum"] + self.smoothing * self.global_rate)
+                / (r["count"] + self.smoothing)
+            )
             for k, r in form_stats.iterrows()
         }
 
         cf_stats = tmp.groupby(["cik", "form"])["y"].agg(["sum", "count"])
         self.cik_form_rates = {
             (str(cik), str(form)): float(
-                (r["sum"] + self.smoothing * self.form_rates.get(str(form), self.global_rate))
+                (
+                    r["sum"]
+                    + self.smoothing * self.form_rates.get(str(form), self.global_rate)
+                )
                 / (r["count"] + self.smoothing)
             )
             for (cik, form), r in cf_stats.iterrows()
@@ -38,7 +44,9 @@ class PersistenceAmendmentBaseline:
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
         probs = np.empty(len(df), dtype=float)
-        for i, (cik, form) in enumerate(zip(df["cik"].astype(str), df["form"].astype(str))):
+        for i, (cik, form) in enumerate(
+            zip(df["cik"].astype(str), df["form"].astype(str))
+        ):
             if (cik, form) in self.cik_form_rates:
                 probs[i] = self.cik_form_rates[(cik, form)]
             elif form in self.form_rates:
@@ -66,7 +74,11 @@ def attach_event_and_market_windows(
     linked_counts = []
     for cik, t0, t1 in zip(out["cik"].astype(str), avail, horizon_end):
         sub = e8[e8["cik"].astype(str) == cik]
-        cnt = int(((sub["event_ts"] >= t0) & (sub["event_ts"] <= t1)).sum()) if not sub.empty else 0
+        cnt = (
+            int(((sub["event_ts"] >= t0) & (sub["event_ts"] <= t1)).sum())
+            if not sub.empty
+            else 0
+        )
         linked_counts.append(cnt)
     out["linked_8k_count_window"] = linked_counts
 

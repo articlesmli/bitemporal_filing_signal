@@ -80,7 +80,9 @@ def ingest_edgar_filings(
     user_agent: str = "bitemporal_filing_signal research@example.com",
     sleep_s: float = 0.25,
 ) -> pd.DataFrame:
-    tickers_payload = _get_json(TICKERS_URL, user_agent, raw_dir / "company_tickers.json", sleep_s=sleep_s)
+    tickers_payload = _get_json(
+        TICKERS_URL, user_agent, raw_dir / "company_tickers.json", sleep_s=sleep_s
+    )
     companies = list(tickers_payload.values())[:limit_companies]
 
     form_set = set(forms)
@@ -99,7 +101,9 @@ def ingest_edgar_filings(
             sleep_s=sleep_s,
         )
         filings = sub.get("filings", {})
-        all_rows.extend(_rows_from_block(filings.get("recent", {}), cik, ticker, form_set))
+        all_rows.extend(
+            _rows_from_block(filings.get("recent", {}), cik, ticker, form_set)
+        )
 
         if include_history_shards:
             shards = filings.get("files", [])[:max_shards_per_company]
@@ -120,8 +124,12 @@ def ingest_edgar_filings(
 
     t_cut = pd.Timestamp(train_end)
     v_cut = pd.Timestamp(val_end)
-    t_cut = t_cut.tz_localize("UTC") if t_cut.tzinfo is None else t_cut.tz_convert("UTC")
-    v_cut = v_cut.tz_localize("UTC") if v_cut.tzinfo is None else v_cut.tz_convert("UTC")
+    t_cut = (
+        t_cut.tz_localize("UTC") if t_cut.tzinfo is None else t_cut.tz_convert("UTC")
+    )
+    v_cut = (
+        v_cut.tz_localize("UTC") if v_cut.tzinfo is None else v_cut.tz_convert("UTC")
+    )
 
     df["split"] = "test"
     df.loc[ts <= t_cut, "split"] = "train"

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import json
 import logging
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,12 @@ from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    log_loss,
+    roc_auc_score,
+)
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -172,7 +177,9 @@ def run_ablation_matrix(
             ).fit(X_tr, y_tr)
             p_lr = logreg.predict_proba(X_va)[:, 1]
 
-            hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42).fit(X_tr, y_tr)
+            hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42).fit(
+                X_tr, y_tr
+            )
             p_hgb = hgb.predict_proba(X_va)[:, 1]
 
             ll_dum = float(log_loss(y_va, p_dum, labels=[0, 1]))
@@ -200,7 +207,10 @@ def run_ablation_matrix(
             winner = min(scores, key=scores.get)
 
             orphan_val = int(
-                ((val_df["is_amendment"] == 1) & (val_df["linked_base_accession"].isna())).sum()
+                (
+                    (val_df["is_amendment"] == 1)
+                    & (val_df["linked_base_accession"].isna())
+                ).sum()
             )
 
             rows.append(
@@ -229,7 +239,9 @@ def run_ablation_matrix(
             )
 
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps([asdict(r) for r in rows], indent=2) + "\n", encoding="utf-8")
+    out_json.write_text(
+        json.dumps([asdict(r) for r in rows], indent=2) + "\n", encoding="utf-8"
+    )
 
     headers = [
         "| Slice | Lag (s) | Val Pos | Low Power | Orphan /A | Dummy LL | LogReg LL (95% CI) | HGB LL (95% CI) | LogReg Brier (95% CI) | HGB Brier (95% CI) | HGB PR-AUC | Winner |",

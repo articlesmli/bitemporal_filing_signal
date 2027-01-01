@@ -13,7 +13,7 @@ def _normalize_optional_accession(value: object) -> str | None:
 
 def _base_form(form: object) -> str:
     text = str(form).strip().upper()
-    return text[:-2] if text.endswith("/A") else text
+    return text.removesuffix("/A")
 
 
 def _is_amendment_form(form: object) -> bool:
@@ -51,7 +51,9 @@ def build_pit_features(
     work["accession_number"] = work["accession_number"].astype(str)
     work["form"] = work["form"].astype(str).str.strip().str.upper()
 
-    acceptance_ts = pd.to_datetime(work["acceptance_datetime"], utc=True, errors="raise")
+    acceptance_ts = pd.to_datetime(
+        work["acceptance_datetime"], utc=True, errors="raise"
+    )
     work["acceptance_ts"] = acceptance_ts
     work["available_at"] = acceptance_ts + pd.to_timedelta(
         int(dissemination_lag_seconds), unit="s"
@@ -95,7 +97,7 @@ def build_pit_features(
 
     window_365d = pd.Timedelta(days=365)
 
-    for _, idxs in work.groupby("cik", sort=False).groups.items():
+    for idxs in work.groupby("cik", sort=False).groups.values():
         idx_list = list(idxs)
         seen_ts: list[pd.Timestamp] = []
         seen_forms: list[str] = []

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss
@@ -59,7 +60,11 @@ def clustered_bootstrap_metric(
 
     arr = np.asarray(draws, dtype=float)
     lo = float(np.nanpercentile(arr, 100 * (alpha / 2))) if arr.size else float("nan")
-    hi = float(np.nanpercentile(arr, 100 * (1 - alpha / 2))) if arr.size else float("nan")
+    hi = (
+        float(np.nanpercentile(arr, 100 * (1 - alpha / 2)))
+        if arr.size
+        else float("nan")
+    )
     positives = int(y.sum())
     return BootstrapCI(
         estimate=point,
@@ -75,7 +80,11 @@ def clustered_bootstrap_metric(
 def expanding_origin_folds(
     df: pd.DataFrame,
     time_col: str = "acceptance_datetime",
-    cutoffs: tuple[str, ...] = ("2022-12-31T23:59:59Z", "2023-12-31T23:59:59Z", "2024-12-31T23:59:59Z"),
+    cutoffs: tuple[str, ...] = (
+        "2022-12-31T23:59:59Z",
+        "2023-12-31T23:59:59Z",
+        "2024-12-31T23:59:59Z",
+    ),
     embargo_days: int = 30,
 ) -> list[tuple[str, pd.Index, pd.Index]]:
     """Expanding-window folds with a purge/embargo gap; strictly excludes 2026+ test."""

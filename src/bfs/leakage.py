@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import pandas as pd
 
 
@@ -47,7 +48,9 @@ def assert_point_in_time_splits(
 
     ts = pd.to_datetime(df[time_col], utc=True, errors="raise")
     if ts.isna().any():
-        raise LeakageError(f"Column '{time_col}' contains null or unparseable timestamps.")
+        raise LeakageError(
+            f"Column '{time_col}' contains null or unparseable timestamps."
+        )
 
     train_cutoff = _parse_utc_cutoff(train_end, "train_end")
     val_cutoff = _parse_utc_cutoff(val_end, "val_end")
@@ -111,7 +114,9 @@ def assert_bitemporal_integrity(
 
     if {"cik", "form", "available_at"}.issubset(df.columns):
         work = df.copy()
-        work["avail_ts"] = pd.to_datetime(work["available_at"], utc=True, errors="raise")
+        work["avail_ts"] = pd.to_datetime(
+            work["available_at"], utc=True, errors="raise"
+        )
         work["base_form"] = work["form"].astype(str).str.replace("/A", "", regex=False)
         work["is_amendment"] = work["form"].astype(str).str.endswith("/A")
 

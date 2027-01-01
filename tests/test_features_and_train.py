@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import pandas as pd
 
 from bfs.features import build_pit_features
@@ -52,5 +53,5 @@ def test_pit_features_no_future_leakage_and_train_runs(tmp_path: Path) -> None:
 
     res = train_baseline(path, dissemination_lag_seconds=60, eval_test=False)
     assert res.train_rows == 2  # A1 -> 1, A2 -> 0
-    assert res.val_rows == 1    # A3 -> 1; A4 is NaN (last row)
+    assert res.val_rows == 1  # A3 -> 1; A4 is NaN (last row)
     assert res.test_log_loss is None

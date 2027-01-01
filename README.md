@@ -84,5 +84,5 @@ pytest -v
 
 ## License
 
-MIT — see [LICENSE](https://www.google.com/search?q=LICENSE).
+MIT - see [LICENSE](https://www.google.com/search?q=LICENSE).
 

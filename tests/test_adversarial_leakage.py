@@ -4,7 +4,11 @@ import pandas as pd
 import pytest
 
 from bfs.features import build_pit_features
-from bfs.leakage import LeakageError, assert_bitemporal_integrity, assert_point_in_time_splits
+from bfs.leakage import (
+    LeakageError,
+    assert_bitemporal_integrity,
+    assert_point_in_time_splits,
+)
 
 
 def test_catches_one_second_future_train_leak() -> None:
