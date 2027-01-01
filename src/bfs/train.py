@@ -4,7 +4,9 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
@@ -43,7 +45,7 @@ class TrainResult:
     metrics_path: str | None = None
 
 
-def _safe_auc(y_true: pd.Series, y_prob) -> float | None:
+def _safe_auc(y_true: pd.Series, y_prob: NDArray[np.floating] | pd.Series) -> float | None:
     if y_true.nunique() < 2:
         return None
     return float(roc_auc_score(y_true, y_prob))

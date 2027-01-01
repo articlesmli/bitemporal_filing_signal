@@ -31,9 +31,7 @@ def test_amendment_chain_links_and_same_timestamp_ties() -> None:
         ]
     )
 
-    feat = build_pit_features(df, dissemination_lag_seconds=0).set_index(
-        "accession_number"
-    )
+    feat = build_pit_features(df, dissemination_lag_seconds=0).set_index("accession_number")
 
     # Same-timestamp tie: base filing precedes /A deterministically by accession_number
     assert pd.isna(feat.loc["0001-BASE", "linked_base_accession"])

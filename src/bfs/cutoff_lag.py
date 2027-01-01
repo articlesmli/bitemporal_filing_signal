@@ -40,10 +40,7 @@ def evaluate_cutoff_lag_physics(
         observable = int((visible_lagged & (horizon_limit <= cutoff)).sum())
     else:
         censored = int(
-            (
-                visible_lagged
-                & ((avail_lagged + pd.Timedelta(days=horizon_days)) > cutoff)
-            ).sum()
+            (visible_lagged & ((avail_lagged + pd.Timedelta(days=horizon_days)) > cutoff)).sum()
         )
         observable = int(visible_lagged.sum()) - censored
 

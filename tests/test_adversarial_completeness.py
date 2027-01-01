@@ -49,9 +49,7 @@ def test_tz_and_dst_normalization_to_utc() -> None:
             },
         ]
     )
-    assert_point_in_time_splits(
-        dst_rows, "2024-12-31T23:59:59Z", "2025-12-31T23:59:59Z"
-    )
+    assert_point_in_time_splits(dst_rows, "2024-12-31T23:59:59Z", "2025-12-31T23:59:59Z")
 
 
 def test_duplicate_accession_across_shards_fails_bitemporal_check() -> None:
@@ -84,12 +82,8 @@ def test_cutoff_lag_drops_late_filings_and_increases_censoring() -> None:
             {"cik": "0000320193", "acceptance_datetime": "2024-06-01T00:00:00Z"},
         ]
     )
-    r0 = evaluate_cutoff_lag_physics(
-        df, "2024-12-31T23:59:59Z", lag_seconds=0, horizon_days=365
-    )
-    r60 = evaluate_cutoff_lag_physics(
-        df, "2024-12-31T23:59:59Z", lag_seconds=60, horizon_days=365
-    )
+    r0 = evaluate_cutoff_lag_physics(df, "2024-12-31T23:59:59Z", lag_seconds=0, horizon_days=365)
+    r60 = evaluate_cutoff_lag_physics(df, "2024-12-31T23:59:59Z", lag_seconds=60, horizon_days=365)
     assert r60.dropped_by_lag == 1
     assert r60.visible_filings == r0.visible_filings - 1
     assert r60.censored_labels >= 1

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
@@ -80,8 +83,8 @@ def _truncate_history_per_cik(df: pd.DataFrame, keep_fraction: float) -> pd.Data
 
 def _clustered_bootstrap_ci(
     df: pd.DataFrame,
-    y_true: np.ndarray,
-    y_prob: np.ndarray,
+    y_true: NDArray[np.int64],
+    y_prob: NDArray[np.float64],
     metric: str,
     entity_col: str = "cik",
     n_boot: int = 500,
@@ -117,7 +120,11 @@ def _clustered_bootstrap_ci(
     return float(lo), float(hi)
 
 
-def _safe_metric(fn, y_true: np.ndarray, y_prob: np.ndarray) -> float | None:
+def _safe_metric(
+    fn: Callable[[Any, Any], float],
+    y_true: NDArray[np.int64],
+    y_prob: NDArray[np.float64],
+) -> float | None:
     if len(np.unique(y_true)) < 2:
         return None
     return float(fn(y_true, y_prob))
@@ -164,23 +171,21 @@ def run_ablation_matrix(
                 )
                 continue
 
-            X_tr, y_tr = train_df[FEATURE_COLS], train_df["y"].to_numpy()
-            X_va, y_va = val_df[FEATURE_COLS], val_df["y"].to_numpy()
+            X_tr, y_tr = train_df[FEATURE_COLS], train_df["y"].to_numpy(dtype=np.int64)
+            X_va, y_va = val_df[FEATURE_COLS], val_df["y"].to_numpy(dtype=np.int64)
 
             dummy = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
-            p_dum = dummy.predict_proba(X_va)[:, 1]
+            p_dum = np.asarray(dummy.predict_proba(X_va)[:, 1], dtype=np.float64)
 
             logreg = make_pipeline(
                 SimpleImputer(strategy="median"),
                 StandardScaler(),
                 LogisticRegression(max_iter=1000),
             ).fit(X_tr, y_tr)
-            p_lr = logreg.predict_proba(X_va)[:, 1]
+            p_lr = np.asarray(logreg.predict_proba(X_va)[:, 1], dtype=np.float64)
 
-            hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42).fit(
-                X_tr, y_tr
-            )
-            p_hgb = hgb.predict_proba(X_va)[:, 1]
+            hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42).fit(X_tr, y_tr)
+            p_hgb = np.asarray(hgb.predict_proba(X_va)[:, 1], dtype=np.float64)
 
             ll_dum = float(log_loss(y_va, p_dum, labels=[0, 1]))
             ll_lr = float(log_loss(y_va, p_lr, labels=[0, 1]))
@@ -203,14 +208,11 @@ def run_ablation_matrix(
                 val_df, y_va, p_hgb, "brier", n_boot=n_boot, seed=342 + lag
             )
 
-            scores = {"dummy": ll_dum, "logreg": ll_lr, "hgb": ll_hgb}
-            winner = min(scores, key=scores.get)
+            scores: dict[str, float] = {"dummy": ll_dum, "logreg": ll_lr, "hgb": ll_hgb}
+            winner = min(scores, key=lambda k: scores[k])
 
             orphan_val = int(
-                (
-                    (val_df["is_amendment"] == 1)
-                    & (val_df["linked_base_accession"].isna())
-                ).sum()
+                ((val_df["is_amendment"] == 1) & (val_df["linked_base_accession"].isna())).sum()
             )
 
             rows.append(
@@ -239,9 +241,7 @@ def run_ablation_matrix(
             )
 
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(
-        json.dumps([asdict(r) for r in rows], indent=2) + "\n", encoding="utf-8"
-    )
+    out_json.write_text(json.dumps([asdict(r) for r in rows], indent=2) + "\n", encoding="utf-8")
 
     headers = [
         "| Slice | Lag (s) | Val Pos | Low Power | Orphan /A | Dummy LL | LogReg LL (95% CI) | HGB LL (95% CI) | LogReg Brier (95% CI) | HGB Brier (95% CI) | HGB PR-AUC | Winner |",

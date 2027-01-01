@@ -1,109 +1,102 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 
+@dataclass
 class PersistenceAmendmentBaseline:
-    """Domain baseline: empirical rate conditioned on (cik, form) with fallback to form."""
+    """Empirical-Bayes-style persistence baseline keyed by (CIK, form)."""
 
-    def __init__(self, smoothing: float = 10.0) -> None:
-        self.smoothing = smoothing
-        self.global_rate = 0.0
-        self.form_rates: dict[str, float] = {}
-        self.cik_form_rates: dict[tuple[str, str], float] = {}
+    smoothing: float = 1.0
+    global_rate: float = 0.0
+    cik_form_rates: dict[tuple[str, str], float] = field(default_factory=dict)
 
-    def fit(self, df: pd.DataFrame, y: np.ndarray) -> PersistenceAmendmentBaseline:
-        y_arr = np.asarray(y, dtype=float)
-        self.global_rate = float(np.mean(y_arr)) if len(y_arr) else 0.0
+    def fit(
+        self, df: pd.DataFrame, y: NDArray[np.floating] | NDArray[np.integer]
+    ) -> PersistenceAmendmentBaseline:
+        y_arr = np.asarray(y, dtype=float).reshape(-1)
+        self.global_rate = float(np.mean(y_arr)) if y_arr.size else 0.0
+        self.cik_form_rates.clear()
 
-        tmp = df[["cik", "form"]].copy()
-        tmp["y"] = y_arr
+        if df.empty or y_arr.size == 0:
+            return self
 
-        form_stats = tmp.groupby("form")["y"].agg(["sum", "count"])
-        self.form_rates = {
-            str(k): float(
-                (r["sum"] + self.smoothing * self.global_rate)
-                / (r["count"] + self.smoothing)
+        ciks = df["cik"].astype(str).str.zfill(10)
+        forms = df["form"].astype(str).str.strip().str.upper()
+
+        grouped = pd.DataFrame({"cik": ciks, "form": forms, "y": y_arr}).groupby(
+            ["cik", "form"], sort=False
+        )["y"]
+        for key, values in grouped:
+            key_tuple = (str(key[0]), str(key[1]))
+            n_obs = float(len(values))
+            pos_sum = float(values.sum())
+            self.cik_form_rates[key_tuple] = (pos_sum + self.smoothing * self.global_rate) / (
+                n_obs + self.smoothing
             )
-            for k, r in form_stats.iterrows()
-        }
 
-        cf_stats = tmp.groupby(["cik", "form"])["y"].agg(["sum", "count"])
-        self.cik_form_rates = {
-            (str(cik), str(form)): float(
-                (
-                    r["sum"]
-                    + self.smoothing * self.form_rates.get(str(form), self.global_rate)
-                )
-                / (r["count"] + self.smoothing)
-            )
-            for (cik, form), r in cf_stats.iterrows()
-        }
         return self
 
-    def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
-        probs = np.empty(len(df), dtype=float)
-        for i, (cik, form) in enumerate(
-            zip(df["cik"].astype(str), df["form"].astype(str))
-        ):
-            if (cik, form) in self.cik_form_rates:
-                probs[i] = self.cik_form_rates[(cik, form)]
-            elif form in self.form_rates:
-                probs[i] = self.form_rates[form]
-            else:
-                probs[i] = self.global_rate
-        probs = np.clip(probs, 1e-15, 1.0 - 1e-15)
-        return np.column_stack([1.0 - probs, probs])
+    def predict_proba(self, df: pd.DataFrame) -> NDArray[np.float64]:
+        n_rows = len(df)
+        probs: NDArray[np.float64] = np.empty(n_rows, dtype=np.float64)
+        if n_rows == 0:
+            return probs
+
+        ciks = df["cik"].astype(str).str.zfill(10).tolist()
+        forms = df["form"].astype(str).str.strip().str.upper().tolist()
+
+        for i, (cik, form) in enumerate(zip(ciks, forms, strict=True)):
+            probs[i] = self.cik_form_rates.get((cik, form), self.global_rate)
+
+        return probs
 
 
-def attach_event_and_market_windows(
-    filings: pd.DataFrame,
+def add_prior_8k_event_counts(
+    df: pd.DataFrame,
     events_8k: pd.DataFrame,
-    returns_daily: pd.DataFrame,
-    horizon_days: int = 5,
+    horizon_days: int = 30,
 ) -> pd.DataFrame:
-    """PIT-safe join using available_at (never acceptance_datetime or filingDate)."""
-    out = filings.copy()
-    avail = pd.to_datetime(out["available_at"], utc=True)
-    horizon_end = avail + pd.Timedelta(days=horizon_days)
+    """Attach point-in-time counts of prior 8-K filings within a lookback window."""
+    out = df.copy()
+    if out.empty:
+        out["prior_8k_count"] = pd.Series(dtype="int64")
+        return out
 
-    # 8-K linkage strictly inside [available_at, available_at + horizon_days]
+    avail = pd.to_datetime(out["available_at"], utc=True, errors="raise")
+    horizon_start = avail - pd.Timedelta(days=horizon_days)
+
+    if events_8k.empty:
+        out["prior_8k_count"] = 0
+        return out
+
     e8 = events_8k.copy()
-    e8["event_ts"] = pd.to_datetime(e8["available_at"], utc=True)
-    linked_counts = []
-    for cik, t0, t1 in zip(out["cik"].astype(str), avail, horizon_end):
-        sub = e8[e8["cik"].astype(str) == cik]
-        cnt = (
-            int(((sub["event_ts"] >= t0) & (sub["event_ts"] <= t1)).sum())
-            if not sub.empty
-            else 0
-        )
-        linked_counts.append(cnt)
-    out["linked_8k_count_window"] = linked_counts
+    e8["cik_norm"] = e8["cik"].astype(str).str.zfill(10)
+    e8["event_ts"] = pd.to_datetime(e8["available_at"], utc=True, errors="raise")
 
-    # Placeholder columns for diff/market features when external tables are absent
-    for col in ("item_diff_jaccard", "ret_post_avail", "vol_delta_post_avail"):
-        if col not in out.columns:
-            out[col] = np.nan
+    events_by_cik: dict[str, NDArray[np.int64]] = {}
+    for cik_val, grp in e8.groupby("cik_norm", sort=False):
+        ts_ns = grp["event_ts"].astype("int64").to_numpy()
+        ts_ns.sort()
+        events_by_cik[str(cik_val)] = ts_ns
 
-    if not returns_daily.empty:
-        rd = returns_daily.copy()
-        rd["date"] = pd.to_datetime(rd["date"], utc=True)
-        # Align strictly on first trading day >= available_at
-        out["_avail_day"] = avail.dt.floor("D")
-        out = out.merge(
-            rd[["cik", "date", "ret_post_avail", "vol_delta_post_avail"]],
-            left_on=["cik", "_avail_day"],
-            right_on=["cik", "date"],
-            how="left",
-            suffixes=("", "_joined"),
-        )
-        for col in ("ret_post_avail", "vol_delta_post_avail"):
-            joined = f"{col}_joined"
-            if joined in out.columns:
-                out[col] = out[joined].combine_first(out[col])
-                out.drop(columns=[joined], inplace=True)
-        out.drop(columns=["_avail_day", "date"], errors="ignore", inplace=True)
+    ciks = out["cik"].astype(str).str.zfill(10).tolist()
+    t0_ns = horizon_start.astype("int64").to_numpy()
+    t1_ns = avail.astype("int64").to_numpy()
 
+    linked_counts: list[int] = []
+    for cik, start_ns, end_ns in zip(ciks, t0_ns, t1_ns, strict=True):
+        arr = events_by_cik.get(cik)
+        if arr is None or arr.size == 0:
+            linked_counts.append(0)
+            continue
+        left = int(np.searchsorted(arr, start_ns, side="left"))
+        right = int(np.searchsorted(arr, end_ns, side="right"))
+        linked_counts.append(max(0, right - left))
+
+    out["prior_8k_count"] = np.asarray(linked_counts, dtype=np.int64)
     return out

@@ -60,11 +60,7 @@ def clustered_bootstrap_metric(
 
     arr = np.asarray(draws, dtype=float)
     lo = float(np.nanpercentile(arr, 100 * (alpha / 2))) if arr.size else float("nan")
-    hi = (
-        float(np.nanpercentile(arr, 100 * (1 - alpha / 2)))
-        if arr.size
-        else float("nan")
-    )
+    hi = float(np.nanpercentile(arr, 100 * (1 - alpha / 2))) if arr.size else float("nan")
     positives = int(y.sum())
     return BootstrapCI(
         estimate=point,

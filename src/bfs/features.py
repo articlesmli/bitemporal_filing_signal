@@ -51,13 +51,9 @@ def build_pit_features(
     work["accession_number"] = work["accession_number"].astype(str)
     work["form"] = work["form"].astype(str).str.strip().str.upper()
 
-    acceptance_ts = pd.to_datetime(
-        work["acceptance_datetime"], utc=True, errors="raise"
-    )
+    acceptance_ts = pd.to_datetime(work["acceptance_datetime"], utc=True, errors="raise")
     work["acceptance_ts"] = acceptance_ts
-    work["available_at"] = acceptance_ts + pd.to_timedelta(
-        int(dissemination_lag_seconds), unit="s"
-    )
+    work["available_at"] = acceptance_ts + pd.to_timedelta(int(dissemination_lag_seconds), unit="s")
 
     if as_of_cutoff is not None:
         cutoff_ts = pd.to_datetime(as_of_cutoff, utc=True, errors="raise")
