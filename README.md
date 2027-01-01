@@ -1,6 +1,6 @@
 # Bitemporal Filing Signal (`bfs`)
 
-Point-in-time (PIT) SEC EDGAR research-engineering codebase focused on filing-amendment risk, bitemporal data integrity, and calibrated probability evaluation. Rather than treating historical filing tables as already clean, `bfs` models two distinct time axes—when an event happened (`acceptance_datetime` and filing history) and when a system could observe it (`available_at` with dissemination lag)—so leakage bugs and calibration failures surface before model capacity is scaled.
+Point-in-time (PIT) SEC EDGAR research-engineering codebase focused on filing-amendment risk, bitemporal data integrity, and calibrated probability evaluation. Rather than treating historical filing tables as already clean, `bfs` models two distinct time axes, when an event happened (`acceptance_datetime` and filing history) and when a system could observe it (`available_at` with dissemination lag), so leakage bugs and calibration failures surface before model capacity is scaled.
 
 ## What Can Be Done With It
 - **Ingest and normalize EDGAR filing histories:** Pull and deduplicate company filing shards by CIK via `bfs ingest` while keeping accession identifiers and timestamps intact.
