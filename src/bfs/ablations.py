@@ -137,6 +137,52 @@ def _fmt_ci(ci: tuple[float | None, float | None]) -> str:
     return f"[{lo:.4f}, {hi:.4f}]"
 
 
+def _binary_proba_pos(
+    estimator: Any,
+    X: Any,
+    classes: NDArray[Any] | None = None,
+) -> NDArray[np.float64]:
+    """Extract positive-class probabilities and fail loudly on single-class fits."""
+    proba = np.asarray(estimator.predict_proba(X), dtype=np.float64)
+    est_classes = estimator.classes_ if classes is None else classes
+    if proba.ndim != 2 or proba.shape[1] < 2:
+        raise ValueError(
+            f"{type(estimator).__name__} produced single-class probabilities "
+            f"(classes={list(est_classes)}, shape={proba.shape})."
+        )
+    pos_matches = np.flatnonzero(np.asarray(est_classes) == 1)
+    if len(pos_matches) == 0:
+        raise ValueError(
+            f"{type(estimator).__name__} missing positive class 1 in classes={list(est_classes)}."
+        )
+    return proba[:, int(pos_matches[0])]
+
+
+def _validate_binary_split_classes(
+    y_tr: NDArray[np.int64],
+    y_va: NDArray[np.int64],
+    frac: float,
+    lag: int,
+    train_rows: int,
+    val_rows: int,
+) -> None:
+    """Require both binary classes in train/val so estimators never hit IndexError."""
+    train_classes = np.unique(y_tr)
+    if len(train_classes) < 2:
+        raise ValueError(
+            f"Degenerate training labels for slice={frac} lag={lag} (train_rows={train_rows}): "
+            f"only class(es) {train_classes.tolist()} present. "
+            "Include /A amendment forms or widen the slice/date range."
+        )
+    val_classes = np.unique(y_va)
+    if len(val_classes) < 2:
+        raise ValueError(
+            f"Degenerate validation labels for slice={frac} lag={lag} (val_rows={val_rows}): "
+            f"only class(es) {val_classes.tolist()} present. "
+            "Include /A amendment forms or widen the slice/date range."
+        )
+
+
 def run_ablation_matrix(
     data_path: Path,
     lags_seconds: tuple[int, ...] = (0, 60, 3600, 86400),
@@ -156,6 +202,10 @@ def run_ablation_matrix(
         sliced = _truncate_history_per_cik(base_df, frac)
         for lag in lags_seconds:
             feat = build_pit_features(sliced, dissemination_lag_seconds=lag)
+            if "next_is_amendment" not in feat.columns:
+                raise ValueError(
+                    "Missing required target column 'next_is_amendment' from build_pit_features."
+                )
             labeled = feat.dropna(subset=["next_is_amendment"]).copy()
             labeled["y"] = labeled["next_is_amendment"].astype(int)
 
@@ -174,20 +224,31 @@ def run_ablation_matrix(
             X_tr, y_tr = train_df[FEATURE_COLS], train_df["y"].to_numpy(dtype=np.int64)
             X_va, y_va = val_df[FEATURE_COLS], val_df["y"].to_numpy(dtype=np.int64)
 
+            _validate_binary_split_classes(
+                y_tr=y_tr,
+                y_va=y_va,
+                frac=frac,
+                lag=lag,
+                train_rows=len(train_df),
+                val_rows=len(val_df),
+            )
+
             dummy = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
-            p_dum = np.asarray(dummy.predict_proba(X_va)[:, 1], dtype=np.float64)
+            p_dum = _binary_proba_pos(dummy, X_va)
 
             logreg = make_pipeline(
                 SimpleImputer(strategy="median"),
                 StandardScaler(),
                 LogisticRegression(max_iter=1000),
             ).fit(X_tr, y_tr)
-            p_lr = np.asarray(logreg.predict_proba(X_va)[:, 1], dtype=np.float64)
+            lr_step = logreg.named_steps["logisticregression"]
+            X_va_lr = logreg[:-1].transform(X_va)
+            p_lr = _binary_proba_pos(lr_step, X_va_lr)
 
             hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42).fit(
                 X_tr, y_tr
             )
-            p_hgb = np.asarray(hgb.predict_proba(X_va)[:, 1], dtype=np.float64)
+            p_hgb = _binary_proba_pos(hgb, X_va)
 
             ll_dum = float(log_loss(y_va, p_dum, labels=[0, 1]))
             ll_lr = float(log_loss(y_va, p_lr, labels=[0, 1]))
@@ -244,6 +305,11 @@ def run_ablation_matrix(
                     winner_by_logloss=winner,
                 )
             )
+
+    if not rows:
+        raise ValueError(
+            "No ablation rows were produced (all slice/lag combinations were empty or skipped)."
+        )
 
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(
