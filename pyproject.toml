@@ -74,11 +74,7 @@ pretty = true
 [[tool.mypy.overrides]]
 module = [
   "pandas",
-  "pandas.*",
-  "pyarrow",
-  "pyarrow.*",
   "sklearn",
-  "sklearn.*",
 ]
 ignore_missing_imports = true
 
